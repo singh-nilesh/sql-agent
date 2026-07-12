@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SQL-of-Thought Chatbot</title>
+    
+    <!-- Font Awesome for Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- Prism for Code Syntax Highlighting -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css">
+    
+    <!-- Custom CSS -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <!-- Header -->
+    <header class="header">
+        <div class="header-content">
+            <div class="logo">
+                <i class="fas fa-database"></i>
+                <h1>SQL-of-Thought</h1>
+            </div>
+            <div class="status-indicator">
+                <span class="status-dot"></span>
+                Connected
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Chat Container -->
+    <div class="chat-container">
+        <!-- Messages Area -->
+        <div class="messages-panel">
+            <div id="chat-messages" class="messages-list">
+                <div class="empty-state">
+                    <i class="fas fa-comments"></i>
+                    <h2>Welcome to SQL-of-Thought</h2>
+                    <p>Ask questions about your database in natural language</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Input Area -->
+        <div class="input-panel">
+            <div class="input-wrapper">
+                <input 
+                    id="message-input" 
+                    class="message-input" 
+                    type="text" 
+                    placeholder="Ask about your database... (e.g., Show me customers from India)"
+                    autocomplete="off"
+                >
+                <button id="send-btn" class="send-button" title="Send (Enter)">
+                    <i class="fas fa-paper-plane"></i>
+                </button>
+            </div>
+            <div class="input-hint">
+                Press <kbd>Enter</kbd> to send
+            </div>
+        </div>
+    </div>
+
+    <!-- Footer -->
+    <footer class="footer">
+        <div class="footer-left">
+            <button id="clear-btn" class="btn-secondary">
+                <i class="fas fa-trash"></i>
+                <span>Clear Chat</span>
+            </button>
+        </div>
+        <div class="footer-right">
+            <span class="session-info">Session: <code id="session-id">Loading...</code></span>
+        </div>
+    </footer>
+
+    <!-- Scripts -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-sql.min.js"></script>
+    <script src="{{ url_for('static', filename='js/chat.js') }}"></script>
+</body>
+</html>

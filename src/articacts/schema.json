@@ -1,0 +1,100 @@
+{
+  "db_id": "ecommerce_db",
+  "tables": [
+    {
+      "table_name": "customers",
+      "description": "Stores customer account information including contact details and registration data",
+      "intent": "Used to retrieve customer identity, contact info, and account metadata for orders and support",
+      "table_linking": ["orders", "reviews"],
+      "cols": [
+        {"name": "customer_id", "type": "INTEGER", "description": "Primary key, unique customer identifier", "sample": "1001"},
+        {"name": "first_name",  "type": "VARCHAR(50)", "description": "Customer first name", "sample": "Alice"},
+        {"name": "last_name",   "type": "VARCHAR(50)", "description": "Customer last name", "sample": "Johnson"},
+        {"name": "email",       "type": "VARCHAR(100)", "description": "Customer email address, must be unique", "sample": "alice@example.com"},
+        {"name": "city",        "type": "VARCHAR(50)", "description": "City of residence", "sample": "Mumbai"},
+        {"name": "country",     "type": "VARCHAR(50)", "description": "Country of residence", "sample": "India"},
+        {"name": "created_at",  "type": "DATE", "description": "Account registration date", "sample": "2022-03-15"},
+        {"name": "is_premium",  "type": "BOOLEAN", "description": "Whether customer has a premium subscription", "sample": "true"}
+      ]
+    },
+    {
+      "table_name": "products",
+      "description": "Catalog of all products available for purchase",
+      "intent": "Used to look up product details, pricing, inventory levels, and category information",
+      "table_linking": ["order_items", "reviews", "categories"],
+      "cols": [
+        {"name": "product_id",   "type": "INTEGER",       "description": "Primary key, unique product identifier", "sample": "501"},
+        {"name": "product_name", "type": "VARCHAR(100)",  "description": "Display name of the product", "sample": "Wireless Headphones"},
+        {"name": "category_id",  "type": "INTEGER",       "description": "Foreign key to categories table", "sample": "3"},
+        {"name": "price",        "type": "DECIMAL(10,2)", "description": "Current selling price in USD", "sample": "49.99"},
+        {"name": "stock_qty",    "type": "INTEGER",       "description": "Current inventory quantity", "sample": "200"},
+        {"name": "brand",        "type": "VARCHAR(50)",   "description": "Brand or manufacturer name", "sample": "SoundMax"},
+        {"name": "rating",       "type": "DECIMAL(3,2)",  "description": "Average customer rating (1.00 to 5.00)", "sample": "4.35"},
+        {"name": "is_active",    "type": "BOOLEAN",       "description": "Whether product is currently listed", "sample": "true"}
+      ]
+    },
+    {
+      "table_name": "categories",
+      "description": "Product category taxonomy with parent-child hierarchy support",
+      "intent": "Used to group and filter products by category for reporting and browsing",
+      "table_linking": ["products"],
+      "cols": [
+        {"name": "category_id",   "type": "INTEGER",      "description": "Primary key", "sample": "3"},
+        {"name": "category_name", "type": "VARCHAR(50)",  "description": "Category display name", "sample": "Electronics"},
+        {"name": "parent_id",     "type": "INTEGER",      "description": "Self-referencing FK for subcategories, NULL for top-level", "sample": "NULL"},
+        {"name": "description",   "type": "TEXT",         "description": "Long description of the category", "sample": "All electronic devices and accessories"}
+      ]
+    },
+    {
+      "table_name": "orders",
+      "description": "Transaction records for each customer purchase",
+      "intent": "Used to track order status, totals, and fulfillment dates per customer",
+      "table_linking": ["customers", "order_items"],
+      "cols": [
+        {"name": "order_id",      "type": "INTEGER",       "description": "Primary key, unique order identifier", "sample": "9001"},
+        {"name": "customer_id",   "type": "INTEGER",       "description": "Foreign key to customers table", "sample": "1001"},
+        {"name": "order_date",    "type": "DATE",          "description": "Date the order was placed", "sample": "2024-01-20"},
+        {"name": "status",        "type": "VARCHAR(20)",   "description": "Order status: pending, shipped, delivered, cancelled", "sample": "delivered"},
+        {"name": "total_amount",  "type": "DECIMAL(10,2)", "description": "Total monetary value of the order", "sample": "149.97"},
+        {"name": "shipping_city", "type": "VARCHAR(50)",   "description": "City for delivery", "sample": "Mumbai"},
+        {"name": "discount",      "type": "DECIMAL(5,2)",  "description": "Discount applied to order in percent", "sample": "10.00"}
+      ]
+    },
+    {
+      "table_name": "order_items",
+      "description": "Line items within each order, linking products to orders",
+      "intent": "Used to determine which products were purchased in each order and at what quantity/price",
+      "table_linking": ["orders", "products"],
+      "cols": [
+        {"name": "item_id",    "type": "INTEGER",       "description": "Primary key", "sample": "1"},
+        {"name": "order_id",   "type": "INTEGER",       "description": "Foreign key to orders table", "sample": "9001"},
+        {"name": "product_id", "type": "INTEGER",       "description": "Foreign key to products table", "sample": "501"},
+        {"name": "quantity",   "type": "INTEGER",       "description": "Number of units purchased", "sample": "2"},
+        {"name": "unit_price", "type": "DECIMAL(10,2)", "description": "Price per unit at time of purchase", "sample": "49.99"}
+      ]
+    },
+    {
+      "table_name": "reviews",
+      "description": "Customer-submitted product reviews and ratings",
+      "intent": "Used to analyze product satisfaction, compute average ratings, and surface feedback",
+      "table_linking": ["customers", "products"],
+      "cols": [
+        {"name": "review_id",   "type": "INTEGER",      "description": "Primary key", "sample": "201"},
+        {"name": "product_id",  "type": "INTEGER",      "description": "Foreign key to products table", "sample": "501"},
+        {"name": "customer_id", "type": "INTEGER",      "description": "Foreign key to customers table", "sample": "1001"},
+        {"name": "rating",      "type": "INTEGER",      "description": "Star rating from 1 to 5", "sample": "4"},
+        {"name": "review_text", "type": "TEXT",         "description": "Written review content", "sample": "Great sound quality!"},
+        {"name": "review_date", "type": "DATE",         "description": "Date the review was submitted", "sample": "2024-01-25"},
+        {"name": "helpful_votes", "type": "INTEGER",    "description": "Number of users who found this review helpful", "sample": "12"}
+      ]
+    }
+  ],
+  "foreign_keys": [
+    {"from_table": "products",    "from_col": "category_id",  "to_table": "categories", "to_col": "category_id"},
+    {"from_table": "orders",      "from_col": "customer_id",  "to_table": "customers",  "to_col": "customer_id"},
+    {"from_table": "order_items", "from_col": "order_id",     "to_table": "orders",     "to_col": "order_id"},
+    {"from_table": "order_items", "from_col": "product_id",   "to_table": "products",   "to_col": "product_id"},
+    {"from_table": "reviews",     "from_col": "product_id",   "to_table": "products",   "to_col": "product_id"},
+    {"from_table": "reviews",     "from_col": "customer_id",  "to_table": "customers",  "to_col": "customer_id"}
+  ]
+}

@@ -1,0 +1,716 @@
+21:28:32 | INFO    | nl2sql.test | ====================================================================================================
+21:28:32 | INFO    | nl2sql.test | CASE 01_missing_all_standards: Violates nearly every standard: no alias, plain '=', no DISTINCT, no pagination.
+21:28:32 | INFO    | nl2sql.test | ----------------------------------------------------------------------------------------------------
+21:28:32 | INFO    | nl2sql.test | ORIGINAL SQL:
+SELECT name, email FROM customers WHERE name = 'John Doe'
+21:28:32 | INFO    | nl2sql.test | REWRITTEN SQL:
+SELECT DISTINCT
+  c.name,
+  c.email
+FROM customers c
+WHERE
+  UPPER(TRIM(c.name)) LIKE UPPER(TRIM('%John Doe%'))
+FETCH FIRST 100 ROWS ONLY
+21:28:32 | INFO    | nl2sql.test | Rules applied: ['NullComparisonRule', 'AliasRule', 'OrderByNullHandlingRule', 'DateCastingRule', 'StringNormalizationRule', 'TenantFilterRule', 'DistinctRule', 'PaginationRule', 'VendorRewriteRule']
+21:28:32 | INFO    | nl2sql.test | VIOLATIONS: none
+21:28:32 | INFO    | nl2sql.test | STAGE 2 VERDICT: PASS (is_valid=True)
+21:28:32 | INFO    | nl2sql.test | EXPECTATION CHECK (is_valid): expected_valid=True actual_valid=True -> OK
+21:28:32 | INFO    | nl2sql.test | ====================================================================================================
+21:28:32 | INFO    | nl2sql.test | CASE 02_null_equality_mistake: Uses '= NULL' / '!= NULL', which the rewriter must correct to IS [NOT] NULL.
+21:28:32 | INFO    | nl2sql.test | ----------------------------------------------------------------------------------------------------
+21:28:32 | INFO    | nl2sql.test | ORIGINAL SQL:
+SELECT c.id, c.name FROM customers c
+            WHERE c.email = NULL AND c.name != NULL
+21:28:32 | INFO    | nl2sql.test | REWRITTEN SQL:
+SELECT DISTINCT
+  c.id,
+  c.name
+FROM customers c
+WHERE
+  c.email IS NULL AND NOT c.name IS NULL
+FETCH FIRST 100 ROWS ONLY
+21:28:32 | INFO    | nl2sql.test | Rules applied: ['NullComparisonRule', 'AliasRule', 'OrderByNullHandlingRule', 'DateCastingRule', 'StringNormalizationRule', 'TenantFilterRule', 'DistinctRule', 'PaginationRule', 'VendorRewriteRule']
+21:28:32 | INFO    | nl2sql.test | VIOLATIONS: none
+21:28:32 | INFO    | nl2sql.test | STAGE 2 VERDICT: PASS (is_valid=True)
+21:28:32 | INFO    | nl2sql.test | EXPECTATION CHECK (is_valid): expected_valid=True actual_valid=True -> OK
+21:28:32 | INFO    | nl2sql.test | ====================================================================================================
+21:28:32 | INFO    | nl2sql.test | CASE 03_date_as_string_literal: Compares a DATE column against a bare string literal; should be CAST to DATE.
+21:28:32 | INFO    | nl2sql.test | ----------------------------------------------------------------------------------------------------
+21:28:32 | INFO    | nl2sql.test | ORIGINAL SQL:
+SELECT o.order_id, o.amount FROM orders o
+            WHERE o.order_date = '2024-01-01'
+21:28:32 | INFO    | nl2sql.test | REWRITTEN SQL:
+SELECT DISTINCT
+  o.order_id,
+  o.amount
+FROM orders o
+WHERE
+  CAST(o.order_date AS DATE) = CAST('2024-01-01' AS DATE)
+FETCH FIRST 100 ROWS ONLY
+21:28:32 | INFO    | nl2sql.test | Rules applied: ['NullComparisonRule', 'AliasRule', 'OrderByNullHandlingRule', 'DateCastingRule', 'StringNormalizationRule', 'TenantFilterRule', 'DistinctRule', 'PaginationRule', 'VendorRewriteRule']
+21:28:32 | INFO    | nl2sql.test | VIOLATIONS: none
+21:28:32 | INFO    | nl2sql.test | STAGE 2 VERDICT: PASS (is_valid=True)
+21:28:32 | INFO    | nl2sql.test | EXPECTATION CHECK (is_valid): expected_valid=True actual_valid=True -> OK
+21:28:32 | INFO    | nl2sql.test | EXPECTATION CHECK (must contain 'CAST(o.order_date AS DATE)'): -> OK
+21:28:32 | INFO    | nl2sql.test | EXPECTATION CHECK (must contain "CAST('2024-01-01' AS DATE)"): -> OK
+21:28:32 | INFO    | nl2sql.test | ====================================================================================================
+21:28:32 | INFO    | nl2sql.test | CASE 04_already_compliant: Already follows every standard -- checks the rewriter is IDEMPOTENT and does not double-wrap or break valid SQL.
+21:28:32 | INFO    | nl2sql.test | ----------------------------------------------------------------------------------------------------
+21:28:32 | INFO    | nl2sql.test | ORIGINAL SQL:
+SELECT DISTINCT c.name
+            FROM customers c
+            WHERE UPPER(TRIM(c.name)) LIKE UPPER(TRIM('%John%'))
+            FETCH FIRST 50 ROWS ONLY
+21:28:32 | INFO    | nl2sql.test | REWRITTEN SQL:
+SELECT DISTINCT
+  c.name
+FROM customers c
+WHERE
+  UPPER(TRIM(c.name)) LIKE UPPER(TRIM('%John%'))
+FETCH FIRST 50 ROWS ONLY
+21:28:32 | INFO    | nl2sql.test | Rules applied: ['NullComparisonRule', 'AliasRule', 'OrderByNullHandlingRule', 'DateCastingRule', 'StringNormalizationRule', 'TenantFilterRule', 'DistinctRule', 'PaginationRule', 'VendorRewriteRule']
+21:28:32 | INFO    | nl2sql.test | VIOLATIONS: none
+21:28:32 | INFO    | nl2sql.test | STAGE 2 VERDICT: PASS (is_valid=True)
+21:28:32 | INFO    | nl2sql.test | EXPECTATION CHECK (is_valid): expected_valid=True actual_valid=True -> OK
+21:28:32 | INFO    | nl2sql.test | ====================================================================================================
+21:28:32 | INFO    | nl2sql.test | CASE 05_clob_column_must_not_get_distinct: Projection includes a CLOB column ('notes') -- DISTINCT must NOT be added (and must be removed if the LLM added it).
+21:28:32 | INFO    | nl2sql.test | ----------------------------------------------------------------------------------------------------
+21:28:32 | INFO    | nl2sql.test | ORIGINAL SQL:
+SELECT DISTINCT a.account_id, a.notes FROM accounts a WHERE a.balance = 500
+21:28:32 | INFO    | nl2sql.test | REWRITTEN SQL:
+SELECT
+  a.account_id,
+  a.notes
+FROM accounts a
+WHERE
+  a.balance = 500
+FETCH FIRST 100 ROWS ONLY
+21:28:32 | INFO    | nl2sql.test | Rules applied: ['NullComparisonRule', 'AliasRule', 'OrderByNullHandlingRule', 'DateCastingRule', 'StringNormalizationRule', 'TenantFilterRule', 'DistinctRule', 'PaginationRule', 'VendorRewriteRule']
+21:28:32 | INFO    | nl2sql.test | VIOLATIONS: none
+21:28:32 | INFO    | nl2sql.test | STAGE 2 VERDICT: PASS (is_valid=True)
+21:28:32 | INFO    | nl2sql.test | EXPECTATION CHECK (is_valid): expected_valid=True actual_valid=True -> OK
+21:28:32 | INFO    | nl2sql.test | ====================================================================================================
+21:28:32 | INFO    | nl2sql.test | CASE 06_implicit_cartesian_join: Comma-join with no join predicate -- Stage 2 must flag this as an ERROR (cartesian product); Stage 1 does not attempt to 'fix' the join logic itself.
+21:28:32 | INFO    | nl2sql.test | ----------------------------------------------------------------------------------------------------
+21:28:32 | INFO    | nl2sql.test | ORIGINAL SQL:
+SELECT c.name, o.amount FROM customers c, orders o WHERE c.name = 'Jane'
+21:28:32 | INFO    | nl2sql.test | REWRITTEN SQL:
+SELECT DISTINCT
+  c.name,
+  o.amount
+FROM customers c, orders o
+WHERE
+  UPPER(TRIM(c.name)) LIKE UPPER(TRIM('%Jane%'))
+FETCH FIRST 100 ROWS ONLY
+21:28:32 | INFO    | nl2sql.test | Rules applied: ['NullComparisonRule', 'AliasRule', 'OrderByNullHandlingRule', 'DateCastingRule', 'StringNormalizationRule', 'TenantFilterRule', 'DistinctRule', 'PaginationRule', 'VendorRewriteRule']
+21:28:32 | ERROR   | nl2sql.test | VIOLATION: ERROR (JoinValidator) [, orders AS o]: JOIN is missing an ON/USING predicate; this produces a cartesian product. -- FIX: Add an `ON <left_table>.<key> = <right_table>.<key>` predicate to this join.
+21:28:32 | INFO    | nl2sql.test | STAGE 2 VERDICT: FAIL (is_valid=False)
+21:28:32 | INFO    | nl2sql.test | LLM CORRECTION FEEDBACK:
+The following SQL query failed compliance validation:
+SELECT DISTINCT
+  c.name,
+  o.amount
+FROM customers c, orders o
+WHERE
+  UPPER(TRIM(c.name)) LIKE UPPER(TRIM('%Jane%'))
+FETCH FIRST 100 ROWS ONLY
+
+BLOCKING ISSUES (1) -- the query cannot run until these are fixed:
+1. [JoinValidator] JOIN is missing an ON/USING predicate; this produces a cartesian product.
+   Location: , orders AS o
+   How to fix: Add an `ON <left_table>.<key> = <right_table>.<key>` predicate to this join.
+
+Please regenerate the SQL query, resolving every BLOCKING ISSUE above.
+21:28:32 | INFO    | nl2sql.test | EXPECTATION CHECK (is_valid): expected_valid=False actual_valid=False -> OK
+21:28:32 | INFO    | nl2sql.test | ====================================================================================================
+21:28:32 | INFO    | nl2sql.test | CASE 07_proper_explicit_join: A correct explicit JOIN...ON -- should pass JoinValidator cleanly.
+21:28:32 | INFO    | nl2sql.test | ----------------------------------------------------------------------------------------------------
+21:28:32 | INFO    | nl2sql.test | ORIGINAL SQL:
+SELECT c.name, o.amount
+            FROM customers c
+            JOIN orders o ON c.id = o.customer_id
+            WHERE c.name = 'Jane'
+21:28:32 | INFO    | nl2sql.test | REWRITTEN SQL:
+SELECT DISTINCT
+  c.name,
+  o.amount
+FROM customers c
+JOIN orders o
+  ON c.id = o.customer_id
+WHERE
+  UPPER(TRIM(c.name)) LIKE UPPER(TRIM('%Jane%'))
+FETCH FIRST 100 ROWS ONLY
+21:28:32 | INFO    | nl2sql.test | Rules applied: ['NullComparisonRule', 'AliasRule', 'OrderByNullHandlingRule', 'DateCastingRule', 'StringNormalizationRule', 'TenantFilterRule', 'DistinctRule', 'PaginationRule', 'VendorRewriteRule']
+21:28:32 | INFO    | nl2sql.test | VIOLATIONS: none
+21:28:32 | INFO    | nl2sql.test | STAGE 2 VERDICT: PASS (is_valid=True)
+21:28:32 | INFO    | nl2sql.test | EXPECTATION CHECK (is_valid): expected_valid=True actual_valid=True -> OK
+21:28:32 | INFO    | nl2sql.test | ====================================================================================================
+21:28:32 | INFO    | nl2sql.test | CASE 08_select_star_unknown_table: SELECT * plus a table that does not exist in the schema -- Stage 2 must reject.
+21:28:32 | INFO    | nl2sql.test | ----------------------------------------------------------------------------------------------------
+21:28:32 | INFO    | nl2sql.test | ORIGINAL SQL:
+SELECT * FROM transactions t WHERE t.status = 'PENDING'
+21:28:32 | INFO    | nl2sql.test | REWRITTEN SQL:
+SELECT DISTINCT
+  *
+FROM transactions t
+WHERE
+  UPPER(TRIM(t.status)) LIKE UPPER(TRIM('%PENDING%'))
+FETCH FIRST 100 ROWS ONLY
+21:28:32 | INFO    | nl2sql.test | Rules applied: ['NullComparisonRule', 'AliasRule', 'OrderByNullHandlingRule', 'DateCastingRule', 'StringNormalizationRule', 'TenantFilterRule', 'DistinctRule', 'PaginationRule', 'VendorRewriteRule']
+21:28:32 | ERROR   | nl2sql.test | VIOLATION: ERROR (SchemaValidator) [transactions AS t]: Unknown table 'transactions' is not present in the provided schema. -- FIX: Remove 'transactions' or replace it with one of the known tables: ['customers', 'orders', 'accounts'].
+21:28:32 | ERROR   | nl2sql.test | VIOLATION: ERROR (SchemaValidator) [t.status]: Column 'status' does not exist on table 'transactions'. -- FIX: Replace 'status' with one of the actual columns on 'transactions': [].
+21:28:32 | WARNING | nl2sql.test | VIOLATION: WARNING (SecurityValidator) [*]: SELECT * exposes all columns, including potentially sensitive ones; select explicit columns instead. -- FIX: List only the specific columns actually needed instead of SELECT *.
+21:28:32 | INFO    | nl2sql.test | STAGE 2 VERDICT: FAIL (is_valid=False)
+21:28:32 | INFO    | nl2sql.test | LLM CORRECTION FEEDBACK:
+The following SQL query failed compliance validation:
+SELECT DISTINCT
+  *
+FROM transactions t
+WHERE
+  UPPER(TRIM(t.status)) LIKE UPPER(TRIM('%PENDING%'))
+FETCH FIRST 100 ROWS ONLY
+
+BLOCKING ISSUES (2) -- the query cannot run until these are fixed:
+1. [SchemaValidator] Unknown table 'transactions' is not present in the provided schema.
+   Location: transactions AS t
+   How to fix: Remove 'transactions' or replace it with one of the known tables: ['customers', 'orders', 'accounts'].
+2. [SchemaValidator] Column 'status' does not exist on table 'transactions'.
+   Location: t.status
+   How to fix: Replace 'status' with one of the actual columns on 'transactions': [].
+
+NON-BLOCKING WARNINGS (1) -- please fix if possible:
+1. [SecurityValidator] SELECT * exposes all columns, including potentially sensitive ones; select explicit columns instead.
+   Location: *
+   How to fix: List only the specific columns actually needed instead of SELECT *.
+
+Please regenerate the SQL query, resolving every BLOCKING ISSUE above.
+21:28:32 | INFO    | nl2sql.test | EXPECTATION CHECK (is_valid): expected_valid=False actual_valid=False -> OK
+21:28:32 | INFO    | nl2sql.test | ====================================================================================================
+21:28:32 | INFO    | nl2sql.test | CASE 09_bad_aggregate_usage: Mixes a raw (non-aggregated, non-GROUP-BY) column with an aggregate function.
+21:28:32 | INFO    | nl2sql.test | ----------------------------------------------------------------------------------------------------
+21:28:32 | INFO    | nl2sql.test | ORIGINAL SQL:
+SELECT c.name, COUNT(o.order_id) FROM customers c
+            JOIN orders o ON c.id = o.customer_id
+21:28:32 | INFO    | nl2sql.test | REWRITTEN SQL:
+SELECT DISTINCT
+  c.name,
+  COUNT(o.order_id)
+FROM customers c
+JOIN orders o
+  ON c.id = o.customer_id
+FETCH FIRST 100 ROWS ONLY
+21:28:32 | INFO    | nl2sql.test | Rules applied: ['NullComparisonRule', 'AliasRule', 'OrderByNullHandlingRule', 'DateCastingRule', 'StringNormalizationRule', 'TenantFilterRule', 'DistinctRule', 'PaginationRule', 'VendorRewriteRule']
+21:28:32 | ERROR   | nl2sql.test | VIOLATION: ERROR (AggregateValidator) [c.name]: Column expression 'c.name' is neither aggregated nor present in GROUP BY. -- FIX: Either wrap 'c.name' in an aggregate function (e.g. MAX(...)) or add it to the GROUP BY clause.
+21:28:32 | INFO    | nl2sql.test | STAGE 2 VERDICT: FAIL (is_valid=False)
+21:28:32 | INFO    | nl2sql.test | LLM CORRECTION FEEDBACK:
+The following SQL query failed compliance validation:
+SELECT DISTINCT
+  c.name,
+  COUNT(o.order_id)
+FROM customers c
+JOIN orders o
+  ON c.id = o.customer_id
+FETCH FIRST 100 ROWS ONLY
+
+BLOCKING ISSUES (1) -- the query cannot run until these are fixed:
+1. [AggregateValidator] Column expression 'c.name' is neither aggregated nor present in GROUP BY.
+   Location: c.name
+   How to fix: Either wrap 'c.name' in an aggregate function (e.g. MAX(...)) or add it to the GROUP BY clause.
+
+Please regenerate the SQL query, resolving every BLOCKING ISSUE above.
+21:28:32 | INFO    | nl2sql.test | EXPECTATION CHECK (is_valid): expected_valid=False actual_valid=False -> OK
+21:28:32 | INFO    | nl2sql.test | ====================================================================================================
+21:28:32 | INFO    | nl2sql.test | CASE 10_correct_aggregate_usage: Aggregate + GROUP BY used correctly -- should pass AggregateValidator.
+21:28:32 | INFO    | nl2sql.test | ----------------------------------------------------------------------------------------------------
+21:28:32 | INFO    | nl2sql.test | ORIGINAL SQL:
+SELECT c.name, COUNT(o.order_id) AS order_count
+            FROM customers c
+            JOIN orders o ON c.id = o.customer_id
+            GROUP BY c.name
+21:28:32 | INFO    | nl2sql.test | REWRITTEN SQL:
+SELECT DISTINCT
+  c.name,
+  COUNT(o.order_id) AS order_count
+FROM customers c
+JOIN orders o
+  ON c.id = o.customer_id
+GROUP BY
+  c.name
+FETCH FIRST 100 ROWS ONLY
+21:28:32 | INFO    | nl2sql.test | Rules applied: ['NullComparisonRule', 'AliasRule', 'OrderByNullHandlingRule', 'DateCastingRule', 'StringNormalizationRule', 'TenantFilterRule', 'DistinctRule', 'PaginationRule', 'VendorRewriteRule']
+21:28:32 | INFO    | nl2sql.test | VIOLATIONS: none
+21:28:32 | INFO    | nl2sql.test | STAGE 2 VERDICT: PASS (is_valid=True)
+21:28:32 | INFO    | nl2sql.test | EXPECTATION CHECK (is_valid): expected_valid=True actual_valid=True -> OK
+21:28:32 | INFO    | nl2sql.test | ====================================================================================================
+21:28:32 | INFO    | nl2sql.test | CASE 11_existing_pagination_untouched: Already has an explicit LIMIT -- PaginationRule must not add a second/duplicate limit.
+21:28:32 | INFO    | nl2sql.test | ----------------------------------------------------------------------------------------------------
+21:28:32 | INFO    | nl2sql.test | ORIGINAL SQL:
+SELECT c.name FROM customers c WHERE c.id = 10 LIMIT 25
+21:28:32 | INFO    | nl2sql.test | REWRITTEN SQL:
+SELECT DISTINCT
+  c.name
+FROM customers c
+WHERE
+  c.id = 10
+FETCH FIRST 25 ROWS ONLY
+21:28:32 | INFO    | nl2sql.test | Rules applied: ['NullComparisonRule', 'AliasRule', 'OrderByNullHandlingRule', 'DateCastingRule', 'StringNormalizationRule', 'TenantFilterRule', 'DistinctRule', 'PaginationRule', 'VendorRewriteRule']
+21:28:32 | INFO    | nl2sql.test | VIOLATIONS: none
+21:28:32 | INFO    | nl2sql.test | STAGE 2 VERDICT: PASS (is_valid=True)
+21:28:32 | INFO    | nl2sql.test | EXPECTATION CHECK (is_valid): expected_valid=True actual_valid=True -> OK
+21:28:32 | INFO    | nl2sql.test | ====================================================================================================
+21:28:32 | INFO    | nl2sql.test | CASE 12_dml_must_be_rejected: An UPDATE statement -- Stage 1 must not error, but Stage 2 SecurityValidator must reject it outright (no SELECT/INSERT/UPDATE/DELETE/DDL allowed besides SELECT).
+21:28:32 | INFO    | nl2sql.test | ----------------------------------------------------------------------------------------------------
+21:28:32 | INFO    | nl2sql.test | ORIGINAL SQL:
+UPDATE customers SET name = 'Hacked' WHERE id = 1
+21:28:32 | INFO    | nl2sql.test | REWRITTEN SQL:
+UPDATE customers SET name = 'Hacked'
+WHERE
+  id = 1
+21:28:32 | INFO    | nl2sql.test | Rules applied: ['NullComparisonRule', 'AliasRule', 'OrderByNullHandlingRule', 'DateCastingRule', 'StringNormalizationRule', 'TenantFilterRule', 'DistinctRule', 'PaginationRule', 'VendorRewriteRule']
+21:28:32 | ERROR   | nl2sql.test | VIOLATION: ERROR (SecurityValidator): Only SELECT statements are permitted; found statement of type 'Update'. -- FIX: Regenerate this as a read-only SELECT query; INSERT/UPDATE/DELETE/DDL are not permitted.
+21:28:32 | INFO    | nl2sql.test | STAGE 2 VERDICT: FAIL (is_valid=False)
+21:28:32 | INFO    | nl2sql.test | LLM CORRECTION FEEDBACK:
+The following SQL query failed compliance validation:
+UPDATE customers SET name = 'Hacked'
+WHERE
+  id = 1
+
+BLOCKING ISSUES (1) -- the query cannot run until these are fixed:
+1. [SecurityValidator] Only SELECT statements are permitted; found statement of type 'Update'.
+   How to fix: Regenerate this as a read-only SELECT query; INSERT/UPDATE/DELETE/DDL are not permitted.
+
+Please regenerate the SQL query, resolving every BLOCKING ISSUE above.
+21:28:32 | INFO    | nl2sql.test | EXPECTATION CHECK (is_valid): expected_valid=False actual_valid=False -> OK
+21:28:32 | INFO    | nl2sql.test | ====================================================================================================
+21:28:32 | INFO    | nl2sql.test | CASE 13_order_by_missing_null_guard: ORDER BY on a nullable column with no NULL-exclusion in WHERE -- OrderByNullHandlingRule must add 'c.created_at IS NOT NULL'.
+21:28:32 | INFO    | nl2sql.test | ----------------------------------------------------------------------------------------------------
+21:28:32 | INFO    | nl2sql.test | ORIGINAL SQL:
+SELECT c.name, c.created_at FROM customers c ORDER BY c.created_at
+21:28:32 | INFO    | nl2sql.test | REWRITTEN SQL:
+SELECT DISTINCT
+  c.name,
+  c.created_at
+FROM customers c
+WHERE
+  NOT c.created_at IS NULL
+ORDER BY
+  c.created_at NULLS FIRST
+FETCH FIRST 100 ROWS ONLY
+21:28:32 | INFO    | nl2sql.test | Rules applied: ['NullComparisonRule', 'AliasRule', 'OrderByNullHandlingRule', 'DateCastingRule', 'StringNormalizationRule', 'TenantFilterRule', 'DistinctRule', 'PaginationRule', 'VendorRewriteRule']
+21:28:32 | INFO    | nl2sql.test | VIOLATIONS: none
+21:28:32 | INFO    | nl2sql.test | STAGE 2 VERDICT: PASS (is_valid=True)
+21:28:32 | INFO    | nl2sql.test | EXPECTATION CHECK (is_valid): expected_valid=True actual_valid=True -> OK
+21:28:32 | INFO    | nl2sql.test | ====================================================================================================
+21:28:32 | INFO    | nl2sql.test | CASE 14_order_by_already_guarded: ORDER BY column already has an explicit IS NOT NULL filter -- checks OrderByNullHandlingRule is idempotent (no duplicate filter added).
+21:28:32 | INFO    | nl2sql.test | ----------------------------------------------------------------------------------------------------
+21:28:32 | INFO    | nl2sql.test | ORIGINAL SQL:
+SELECT c.name, c.created_at
+            FROM customers c
+            WHERE c.created_at IS NOT NULL
+            ORDER BY c.created_at
+21:28:32 | INFO    | nl2sql.test | REWRITTEN SQL:
+SELECT DISTINCT
+  c.name,
+  c.created_at
+FROM customers c
+WHERE
+  NOT c.created_at IS NULL
+ORDER BY
+  c.created_at NULLS FIRST
+FETCH FIRST 100 ROWS ONLY
+21:28:32 | INFO    | nl2sql.test | Rules applied: ['NullComparisonRule', 'AliasRule', 'OrderByNullHandlingRule', 'DateCastingRule', 'StringNormalizationRule', 'TenantFilterRule', 'DistinctRule', 'PaginationRule', 'VendorRewriteRule']
+21:28:32 | INFO    | nl2sql.test | VIOLATIONS: none
+21:28:32 | INFO    | nl2sql.test | STAGE 2 VERDICT: PASS (is_valid=True)
+21:28:32 | INFO    | nl2sql.test | EXPECTATION CHECK (is_valid): expected_valid=True actual_valid=True -> OK
+21:28:32 | INFO    | nl2sql.test | ====================================================================================================
+21:28:32 | INFO    | nl2sql.test | CASE 15_cross_tenant_join_leak_fixed: REGRESSION for the cross-tenant leak bug: joins two tables ('customers' and 'accounts') that BOTH carry tenant_id. Before the fix, TenantFilterRule/SecurityValidator treated the query as tenant-safe once ANY alias had a tenant_id filter, silently leaving the second table unfiltered. After the fix, both aliases must independently carry the filter.
+21:28:32 | INFO    | nl2sql.test | ----------------------------------------------------------------------------------------------------
+21:28:32 | INFO    | nl2sql.test | ORIGINAL SQL:
+SELECT c.name, a.balance
+            FROM customers c
+            JOIN accounts a ON c.id = a.customer_id
+            WHERE c.name = 'Jane'
+21:28:32 | INFO    | nl2sql.test | REWRITTEN SQL:
+SELECT DISTINCT
+  c.name,
+  a.balance
+FROM customers c
+JOIN accounts a
+  ON c.id = a.customer_id
+WHERE
+  UPPER(TRIM(c.name)) LIKE UPPER(TRIM('%Jane%'))
+FETCH FIRST 100 ROWS ONLY
+21:28:32 | INFO    | nl2sql.test | Rules applied: ['NullComparisonRule', 'AliasRule', 'OrderByNullHandlingRule', 'DateCastingRule', 'StringNormalizationRule', 'TenantFilterRule', 'DistinctRule', 'PaginationRule', 'VendorRewriteRule']
+21:28:32 | INFO    | nl2sql.test | VIOLATIONS: none
+21:28:32 | INFO    | nl2sql.test | STAGE 2 VERDICT: PASS (is_valid=True)
+21:28:32 | INFO    | nl2sql.test | EXPECTATION CHECK (is_valid): expected_valid=True actual_valid=True -> OK
+21:28:32 | INFO    | nl2sql.test | EXPECTATION CHECK (must contain 'c.tenant_id = 42'): -> MISMATCH
+21:28:32 | INFO    | nl2sql.test | EXPECTATION CHECK (must contain 'a.tenant_id = 42'): -> MISMATCH
+21:28:32 | INFO    | nl2sql.test | ====================================================================================================
+21:28:32 | INFO    | nl2sql.test | CASE 16_window_function_not_a_false_positive: REGRESSION for the AggregateValidator false positive: COUNT(*) OVER (...) is a window function, not a GROUP BY aggregate. Mixing it with a raw column is valid analytic SQL and must not be flagged as 'neither aggregated nor in GROUP BY'.
+21:28:32 | INFO    | nl2sql.test | ----------------------------------------------------------------------------------------------------
+21:28:32 | INFO    | nl2sql.test | ORIGINAL SQL:
+SELECT c.name, COUNT(o.order_id) OVER (PARTITION BY c.name) AS running_order_count
+            FROM customers c
+            JOIN orders o ON c.id = o.customer_id
+21:28:32 | INFO    | nl2sql.test | REWRITTEN SQL:
+SELECT DISTINCT
+  c.name,
+  COUNT(o.order_id) OVER (PARTITION BY c.name) AS running_order_count
+FROM customers c
+JOIN orders o
+  ON c.id = o.customer_id
+FETCH FIRST 100 ROWS ONLY
+21:28:32 | INFO    | nl2sql.test | Rules applied: ['NullComparisonRule', 'AliasRule', 'OrderByNullHandlingRule', 'DateCastingRule', 'StringNormalizationRule', 'TenantFilterRule', 'DistinctRule', 'PaginationRule', 'VendorRewriteRule']
+21:28:32 | INFO    | nl2sql.test | VIOLATIONS: none
+21:28:32 | INFO    | nl2sql.test | STAGE 2 VERDICT: PASS (is_valid=True)
+21:28:32 | INFO    | nl2sql.test | EXPECTATION CHECK (is_valid): expected_valid=True actual_valid=True -> OK
+21:28:32 | INFO    | nl2sql.test | ====================================================================================================
+21:28:32 | INFO    | nl2sql.test | CASE 17_date_column_vs_integer_literal_not_cast: REGRESSION for the invalid-CAST bug: comparing a DATE column to a bare INTEGER literal (20240101) must NOT wrap the integer in CAST(...AS DATE) -- Oracle has no direct NUMBER->DATE cast, so that would be guaranteed to fail at runtime. Only the column side (and any string-literal side) gets cast.
+21:28:32 | INFO    | nl2sql.test | ----------------------------------------------------------------------------------------------------
+21:28:32 | INFO    | nl2sql.test | ORIGINAL SQL:
+SELECT o.order_id FROM orders o WHERE o.order_date = 20240101
+21:28:32 | INFO    | nl2sql.test | REWRITTEN SQL:
+SELECT DISTINCT
+  o.order_id
+FROM orders o
+WHERE
+  CAST(o.order_date AS DATE) = 20240101
+FETCH FIRST 100 ROWS ONLY
+21:28:32 | INFO    | nl2sql.test | Rules applied: ['NullComparisonRule', 'AliasRule', 'OrderByNullHandlingRule', 'DateCastingRule', 'StringNormalizationRule', 'TenantFilterRule', 'DistinctRule', 'PaginationRule', 'VendorRewriteRule']
+21:28:32 | INFO    | nl2sql.test | VIOLATIONS: none
+21:28:32 | INFO    | nl2sql.test | STAGE 2 VERDICT: PASS (is_valid=True)
+21:28:32 | INFO    | nl2sql.test | EXPECTATION CHECK (is_valid): expected_valid=True actual_valid=True -> OK
+21:28:32 | INFO    | nl2sql.test | EXPECTATION CHECK (must NOT contain 'CAST(20240101 AS DATE)'): -> OK
+21:28:32 | INFO    | nl2sql.test | EXPECTATION CHECK (must contain 'CAST(o.order_date AS DATE)'): -> OK
+21:28:32 | INFO    | nl2sql.test | ====================================================================================================
+21:28:32 | INFO    | nl2sql.test | CASE 18_cte_reference_recognized: REGRESSION: a WITH-clause (CTE) name referenced in the outer FROM must not be flagged by SchemaValidator as an 'unknown table' the way a genuinely unknown table would be.
+21:28:32 | INFO    | nl2sql.test | ----------------------------------------------------------------------------------------------------
+21:28:32 | INFO    | nl2sql.test | ORIGINAL SQL:
+WITH recent_orders AS (
+                SELECT order_id, customer_id, amount FROM orders WHERE amount > 100
+            )
+            SELECT c.name, ro.amount
+            FROM customers c
+            JOIN recent_orders ro ON c.id = ro.customer_id
+21:28:32 | INFO    | nl2sql.test | REWRITTEN SQL:
+WITH recent_orders AS (
+  SELECT DISTINCT
+    o.order_id,
+    o.customer_id,
+    o.amount
+  FROM orders o
+  WHERE
+    o.amount > 100
+)
+SELECT DISTINCT
+  c.name,
+  ro.amount
+FROM customers c
+JOIN recent_orders ro
+  ON c.id = ro.customer_id
+FETCH FIRST 100 ROWS ONLY
+21:28:32 | INFO    | nl2sql.test | Rules applied: ['NullComparisonRule', 'AliasRule', 'OrderByNullHandlingRule', 'DateCastingRule', 'StringNormalizationRule', 'TenantFilterRule', 'DistinctRule', 'PaginationRule', 'VendorRewriteRule']
+21:28:32 | INFO    | nl2sql.test | VIOLATIONS: none
+21:28:32 | INFO    | nl2sql.test | STAGE 2 VERDICT: PASS (is_valid=True)
+21:28:32 | INFO    | nl2sql.test | EXPECTATION CHECK (is_valid): expected_valid=True actual_valid=True -> OK
+21:28:32 | INFO    | nl2sql.test | ====================================================================================================
+21:28:32 | INFO    | nl2sql.test | CASE 19_varchar_date_lookalike_not_cast_to_date: 'signup_date_str' is declared VARCHAR in the schema even though it holds date-shaped text ('2024-01-01'). DateCastingRule must key off the schema's declared data_type, not the shape of the literal being compared -- so neither side should be wrapped in CAST(...AS DATE).
+21:28:32 | INFO    | nl2sql.test | ----------------------------------------------------------------------------------------------------
+21:28:32 | INFO    | nl2sql.test | ORIGINAL SQL:
+SELECT c.id, c.signup_date_str FROM customers c
+            WHERE c.signup_date_str = '2024-01-01'
+21:28:32 | INFO    | nl2sql.test | REWRITTEN SQL:
+SELECT DISTINCT
+  c.id,
+  c.signup_date_str
+FROM customers c
+WHERE
+  UPPER(TRIM(c.signup_date_str)) LIKE UPPER(TRIM('%2024-01-01%'))
+FETCH FIRST 100 ROWS ONLY
+21:28:32 | INFO    | nl2sql.test | Rules applied: ['NullComparisonRule', 'AliasRule', 'OrderByNullHandlingRule', 'DateCastingRule', 'StringNormalizationRule', 'TenantFilterRule', 'DistinctRule', 'PaginationRule', 'VendorRewriteRule']
+21:28:32 | INFO    | nl2sql.test | VIOLATIONS: none
+21:28:32 | INFO    | nl2sql.test | STAGE 2 VERDICT: PASS (is_valid=True)
+21:28:32 | INFO    | nl2sql.test | EXPECTATION CHECK (is_valid): expected_valid=True actual_valid=True -> OK
+21:28:32 | INFO    | nl2sql.test | EXPECTATION CHECK (must NOT contain 'AS DATE)'): -> OK
+21:28:32 | INFO    | nl2sql.test | ====================================================================================================
+21:28:32 | INFO    | nl2sql.test | CASE 20_llm_invalid_cast_on_varchar_must_be_stripped_or_flagged: DISCOVERY: simulates an LLM that incorrectly wrapped a VARCHAR column in CAST(...AS DATE). Once Stage 1 looks up 'signup_date_str' and sees it isn't a DATE column, it should either strip the bogus cast back to a plain comparison, or leave it and let Stage 2 flag it as an ERROR. Either resolution is acceptable; silently passing the invalid cast through as 'valid' is not.
+21:28:32 | INFO    | nl2sql.test | ----------------------------------------------------------------------------------------------------
+21:28:32 | INFO    | nl2sql.test | ORIGINAL SQL:
+SELECT c.id FROM customers c
+            WHERE CAST(c.signup_date_str AS DATE) = CAST('2024-01-01' AS DATE)
+21:28:32 | INFO    | nl2sql.test | REWRITTEN SQL:
+SELECT DISTINCT
+  c.id
+FROM customers c
+WHERE
+  CAST(c.signup_date_str AS DATE) = CAST('2024-01-01' AS DATE)
+FETCH FIRST 100 ROWS ONLY
+21:28:32 | INFO    | nl2sql.test | Rules applied: ['NullComparisonRule', 'AliasRule', 'OrderByNullHandlingRule', 'DateCastingRule', 'StringNormalizationRule', 'TenantFilterRule', 'DistinctRule', 'PaginationRule', 'VendorRewriteRule']
+21:28:32 | INFO    | nl2sql.test | VIOLATIONS: none
+21:28:32 | INFO    | nl2sql.test | STAGE 2 VERDICT: PASS (is_valid=True)
+21:28:32 | INFO    | nl2sql.test | EXPECTATION CHECK (must NOT contain 'CAST(c.signup_date_str AS DATE)'): -> MISMATCH
+21:28:32 | INFO    | nl2sql.test | ====================================================================================================
+21:28:32 | INFO    | nl2sql.test | CASE 21_ordinary_varchar_equality_normalizes_like_any_other_text: A vanilla VARCHAR column ('status') with no date-like shape -- should go through the normal StringNormalizationRule path (UPPER/TRIM + LIKE) exactly like 'name' did in case 01. Confirms adding a text column with a schema-driven type check doesn't accidentally break the ordinary string-comparison path.
+21:28:32 | INFO    | nl2sql.test | ----------------------------------------------------------------------------------------------------
+21:28:32 | INFO    | nl2sql.test | ORIGINAL SQL:
+SELECT o.order_id, o.status FROM orders o WHERE o.status = 'PENDING'
+21:28:32 | INFO    | nl2sql.test | REWRITTEN SQL:
+SELECT DISTINCT
+  o.order_id,
+  o.status
+FROM orders o
+WHERE
+  UPPER(TRIM(o.status)) LIKE UPPER(TRIM('%PENDING%'))
+FETCH FIRST 100 ROWS ONLY
+21:28:32 | INFO    | nl2sql.test | Rules applied: ['NullComparisonRule', 'AliasRule', 'OrderByNullHandlingRule', 'DateCastingRule', 'StringNormalizationRule', 'TenantFilterRule', 'DistinctRule', 'PaginationRule', 'VendorRewriteRule']
+21:28:32 | INFO    | nl2sql.test | VIOLATIONS: none
+21:28:32 | INFO    | nl2sql.test | STAGE 2 VERDICT: PASS (is_valid=True)
+21:28:32 | INFO    | nl2sql.test | EXPECTATION CHECK (is_valid): expected_valid=True actual_valid=True -> OK
+21:28:32 | INFO    | nl2sql.test | EXPECTATION CHECK (must contain 'UPPER(TRIM(o.status))'): -> OK
+21:28:32 | INFO    | nl2sql.test | ====================================================================================================
+21:28:32 | INFO    | nl2sql.test | CASE 22_varchar_like_wildcard_idempotent: Already-normalized VARCHAR LIKE comparison on 'status' -- StringNormalizationRule must be idempotent here too (same guarantee already covered for DISTINCT/pagination in case 04), i.e. it must not re-wrap an already UPPER(TRIM(...))'d expression a second time.
+21:28:32 | INFO    | nl2sql.test | ----------------------------------------------------------------------------------------------------
+21:28:32 | INFO    | nl2sql.test | ORIGINAL SQL:
+SELECT o.order_id FROM orders o
+            WHERE UPPER(TRIM(o.status)) LIKE UPPER(TRIM('%pending%'))
+21:28:32 | INFO    | nl2sql.test | REWRITTEN SQL:
+SELECT DISTINCT
+  o.order_id
+FROM orders o
+WHERE
+  UPPER(TRIM(o.status)) LIKE UPPER(TRIM('%pending%'))
+FETCH FIRST 100 ROWS ONLY
+21:28:32 | INFO    | nl2sql.test | Rules applied: ['NullComparisonRule', 'AliasRule', 'OrderByNullHandlingRule', 'DateCastingRule', 'StringNormalizationRule', 'TenantFilterRule', 'DistinctRule', 'PaginationRule', 'VendorRewriteRule']
+21:28:32 | INFO    | nl2sql.test | VIOLATIONS: none
+21:28:32 | INFO    | nl2sql.test | STAGE 2 VERDICT: PASS (is_valid=True)
+21:28:32 | INFO    | nl2sql.test | EXPECTATION CHECK (is_valid): expected_valid=True actual_valid=True -> OK
+21:28:32 | INFO    | nl2sql.test | ====================================================================================================
+21:28:32 | INFO    | nl2sql.test | CASE 23_numeric_column_compared_to_quoted_string: Mirror image of case 17: 'id' is INT but is compared to a quoted string literal '5'. A numeric column must never be routed through the string-normalization path (UPPER/TRIM are meaningless -- and in Oracle, invalid -- on a NUMBER), and must not be CAST to DATE just because the comparison used a string literal.
+21:28:32 | INFO    | nl2sql.test | ----------------------------------------------------------------------------------------------------
+21:28:32 | INFO    | nl2sql.test | ORIGINAL SQL:
+SELECT c.id FROM customers c WHERE c.id = '5'
+21:28:32 | INFO    | nl2sql.test | REWRITTEN SQL:
+SELECT DISTINCT
+  c.id
+FROM customers c
+WHERE
+  c.id = '5'
+FETCH FIRST 100 ROWS ONLY
+21:28:32 | INFO    | nl2sql.test | Rules applied: ['NullComparisonRule', 'AliasRule', 'OrderByNullHandlingRule', 'DateCastingRule', 'StringNormalizationRule', 'TenantFilterRule', 'DistinctRule', 'PaginationRule', 'VendorRewriteRule']
+21:28:32 | INFO    | nl2sql.test | VIOLATIONS: none
+21:28:32 | INFO    | nl2sql.test | STAGE 2 VERDICT: PASS (is_valid=True)
+21:28:32 | INFO    | nl2sql.test | EXPECTATION CHECK (must NOT contain 'UPPER(TRIM(c.id))'): -> OK
+21:28:32 | INFO    | nl2sql.test | ====================================================================================================
+21:28:32 | INFO    | nl2sql.test | CASE 24_decimal_column_compared_to_date_shaped_string: 'amount' is DECIMAL, but the literal it's compared against happens to look like a date. DateCastingRule must check the COLUMN's declared type before adding a CAST(...AS DATE) -- it must not fire just because the literal shape matches a date pattern.
+21:28:32 | INFO    | nl2sql.test | ----------------------------------------------------------------------------------------------------
+21:28:32 | INFO    | nl2sql.test | ORIGINAL SQL:
+SELECT o.order_id FROM orders o WHERE o.amount = '2024-01-01'
+21:28:32 | INFO    | nl2sql.test | REWRITTEN SQL:
+SELECT DISTINCT
+  o.order_id
+FROM orders o
+WHERE
+  o.amount = '2024-01-01'
+FETCH FIRST 100 ROWS ONLY
+21:28:32 | INFO    | nl2sql.test | Rules applied: ['NullComparisonRule', 'AliasRule', 'OrderByNullHandlingRule', 'DateCastingRule', 'StringNormalizationRule', 'TenantFilterRule', 'DistinctRule', 'PaginationRule', 'VendorRewriteRule']
+21:28:32 | INFO    | nl2sql.test | VIOLATIONS: none
+21:28:32 | INFO    | nl2sql.test | STAGE 2 VERDICT: PASS (is_valid=True)
+21:28:32 | INFO    | nl2sql.test | EXPECTATION CHECK (must NOT contain 'CAST(o.amount AS DATE)'): -> OK
+21:28:32 | INFO    | nl2sql.test | ====================================================================================================
+21:28:32 | INFO    | nl2sql.test | CASE 25_ambiguous_unqualified_column_across_join: 'customer_id' exists on BOTH 'orders' and 'accounts' and is referenced unqualified in the SELECT list after joining them. SchemaValidator should flag this as ambiguous rather than silently resolving it to whichever table it checks first, and AliasRule in Stage 1 should not guess a qualifier.
+21:28:32 | INFO    | nl2sql.test | ----------------------------------------------------------------------------------------------------
+21:28:32 | INFO    | nl2sql.test | ORIGINAL SQL:
+SELECT customer_id FROM orders o JOIN accounts a ON o.customer_id = a.customer_id
+21:28:32 | INFO    | nl2sql.test | REWRITTEN SQL:
+SELECT DISTINCT
+  customer_id
+FROM orders o
+JOIN accounts a
+  ON o.customer_id = a.customer_id
+FETCH FIRST 100 ROWS ONLY
+21:28:32 | INFO    | nl2sql.test | Rules applied: ['NullComparisonRule', 'AliasRule', 'OrderByNullHandlingRule', 'DateCastingRule', 'StringNormalizationRule', 'TenantFilterRule', 'DistinctRule', 'PaginationRule', 'VendorRewriteRule']
+21:28:32 | ERROR   | nl2sql.test | VIOLATION: ERROR (SchemaValidator) [customer_id]: Unqualified column 'customer_id' is ambiguous across tables: ['orders', 'accounts']. -- FIX: Qualify 'customer_id' with the intended table alias to remove the ambiguity between: ['orders', 'accounts'].
+21:28:32 | INFO    | nl2sql.test | STAGE 2 VERDICT: FAIL (is_valid=False)
+21:28:32 | INFO    | nl2sql.test | LLM CORRECTION FEEDBACK:
+The following SQL query failed compliance validation:
+SELECT DISTINCT
+  customer_id
+FROM orders o
+JOIN accounts a
+  ON o.customer_id = a.customer_id
+FETCH FIRST 100 ROWS ONLY
+
+BLOCKING ISSUES (1) -- the query cannot run until these are fixed:
+1. [SchemaValidator] Unqualified column 'customer_id' is ambiguous across tables: ['orders', 'accounts'].
+   Location: customer_id
+   How to fix: Qualify 'customer_id' with the intended table alias to remove the ambiguity between: ['orders', 'accounts'].
+
+Please regenerate the SQL query, resolving every BLOCKING ISSUE above.
+21:28:32 | INFO    | nl2sql.test | EXPECTATION CHECK (is_valid): expected_valid=False actual_valid=False -> OK
+21:28:32 | INFO    | nl2sql.test | ====================================================================================================
+21:28:32 | INFO    | nl2sql.test | CASE 26_unknown_column_typo_on_known_table: 'emial' is a typo of 'email' on a table that IS in the schema (unlike case 08, where the whole table was unknown). Checks that SchemaValidator's unknown-column path also fires for typos on a valid table, not only for columns on tables that don't exist at all.
+21:28:32 | INFO    | nl2sql.test | ----------------------------------------------------------------------------------------------------
+21:28:32 | INFO    | nl2sql.test | ORIGINAL SQL:
+SELECT c.emial FROM customers c
+21:28:32 | INFO    | nl2sql.test | REWRITTEN SQL:
+SELECT DISTINCT
+  c.emial
+FROM customers c
+FETCH FIRST 100 ROWS ONLY
+21:28:32 | INFO    | nl2sql.test | Rules applied: ['NullComparisonRule', 'AliasRule', 'OrderByNullHandlingRule', 'DateCastingRule', 'StringNormalizationRule', 'TenantFilterRule', 'DistinctRule', 'PaginationRule', 'VendorRewriteRule']
+21:28:32 | ERROR   | nl2sql.test | VIOLATION: ERROR (SchemaValidator) [c.emial]: Column 'emial' does not exist on table 'customers'. -- FIX: Replace 'emial' with one of the actual columns on 'customers': ['created_at', 'email', 'id', 'name', 'signup_date_str', 'tenant_id'].
+21:28:32 | WARNING | nl2sql.test | VIOLATION: WARNING (PerformanceValidator) [SELECT DISTINCT c.emial FROM customers AS c FETCH FIRST 100 ROWS ONLY]: SELECT has no WHERE clause; this will perform a full table scan. -- FIX: Add a WHERE clause that filters on an indexed/selective column.
+21:28:32 | INFO    | nl2sql.test | STAGE 2 VERDICT: FAIL (is_valid=False)
+21:28:32 | INFO    | nl2sql.test | LLM CORRECTION FEEDBACK:
+The following SQL query failed compliance validation:
+SELECT DISTINCT
+  c.emial
+FROM customers c
+FETCH FIRST 100 ROWS ONLY
+
+BLOCKING ISSUES (1) -- the query cannot run until these are fixed:
+1. [SchemaValidator] Column 'emial' does not exist on table 'customers'.
+   Location: c.emial
+   How to fix: Replace 'emial' with one of the actual columns on 'customers': ['created_at', 'email', 'id', 'name', 'signup_date_str', 'tenant_id'].
+
+NON-BLOCKING WARNINGS (1) -- please fix if possible:
+1. [PerformanceValidator] SELECT has no WHERE clause; this will perform a full table scan.
+   Location: SELECT DISTINCT c.emial FROM customers AS c FETCH FIRST 100 ROWS ONLY
+   How to fix: Add a WHERE clause that filters on an indexed/selective column.
+
+Please regenerate the SQL query, resolving every BLOCKING ISSUE above.
+21:28:32 | INFO    | nl2sql.test | EXPECTATION CHECK (is_valid): expected_valid=False actual_valid=False -> OK
+21:28:32 | INFO    | nl2sql.test | ====================================================================================================
+21:28:32 | INFO    | nl2sql.test | CASE 27_duplicate_alias_across_different_tables: The alias 'c' is reused for two different tables ('customers' and 'accounts') in the same FROM clause. This collision makes every 'c.column' reference downstream ambiguous; the framework should reject the query outright instead of silently resolving 'c' to whichever table was registered last.
+21:28:32 | INFO    | nl2sql.test | ----------------------------------------------------------------------------------------------------
+21:28:32 | INFO    | nl2sql.test | ORIGINAL SQL:
+SELECT c.name FROM customers c JOIN accounts c ON c.id = c.customer_id
+21:28:32 | INFO    | nl2sql.test | REWRITTEN SQL:
+SELECT DISTINCT
+  c.name
+FROM customers c
+JOIN accounts c
+  ON c.id = c.customer_id
+FETCH FIRST 100 ROWS ONLY
+21:28:32 | INFO    | nl2sql.test | Rules applied: ['NullComparisonRule', 'AliasRule', 'OrderByNullHandlingRule', 'DateCastingRule', 'StringNormalizationRule', 'TenantFilterRule', 'DistinctRule', 'PaginationRule', 'VendorRewriteRule']
+21:28:32 | ERROR   | nl2sql.test | VIOLATION: ERROR (SchemaValidator) [c.name]: Column 'name' does not exist on table 'accounts'. -- FIX: Replace 'name' with one of the actual columns on 'accounts': ['account_id', 'balance', 'customer_id', 'notes', 'tenant_id'].
+21:28:32 | ERROR   | nl2sql.test | VIOLATION: ERROR (SchemaValidator) [c.id]: Column 'id' does not exist on table 'accounts'. -- FIX: Replace 'id' with one of the actual columns on 'accounts': ['account_id', 'balance', 'customer_id', 'notes', 'tenant_id'].
+21:28:32 | INFO    | nl2sql.test | STAGE 2 VERDICT: FAIL (is_valid=False)
+21:28:32 | INFO    | nl2sql.test | LLM CORRECTION FEEDBACK:
+The following SQL query failed compliance validation:
+SELECT DISTINCT
+  c.name
+FROM customers c
+JOIN accounts c
+  ON c.id = c.customer_id
+FETCH FIRST 100 ROWS ONLY
+
+BLOCKING ISSUES (2) -- the query cannot run until these are fixed:
+1. [SchemaValidator] Column 'name' does not exist on table 'accounts'.
+   Location: c.name
+   How to fix: Replace 'name' with one of the actual columns on 'accounts': ['account_id', 'balance', 'customer_id', 'notes', 'tenant_id'].
+2. [SchemaValidator] Column 'id' does not exist on table 'accounts'.
+   Location: c.id
+   How to fix: Replace 'id' with one of the actual columns on 'accounts': ['account_id', 'balance', 'customer_id', 'notes', 'tenant_id'].
+
+Please regenerate the SQL query, resolving every BLOCKING ISSUE above.
+21:28:32 | INFO    | nl2sql.test | EXPECTATION CHECK (is_valid): expected_valid=False actual_valid=False -> OK
+21:28:32 | INFO    | nl2sql.test | ====================================================================================================
+21:28:32 | INFO    | nl2sql.test | CASE 28_column_exists_on_different_table_in_same_query: 'email' is a real column in the schema, but only on 'customers' -- not on 'accounts'. SchemaValidator must catch that the column doesn't belong to the table its alias actually points to, rather than passing it just because 'email' exists SOMEWHERE in the schema.
+21:28:32 | INFO    | nl2sql.test | ----------------------------------------------------------------------------------------------------
+21:28:32 | INFO    | nl2sql.test | ORIGINAL SQL:
+SELECT a.email FROM accounts a WHERE a.balance > 100
+21:28:32 | INFO    | nl2sql.test | REWRITTEN SQL:
+SELECT DISTINCT
+  a.email
+FROM accounts a
+WHERE
+  a.balance > 100
+FETCH FIRST 100 ROWS ONLY
+21:28:32 | INFO    | nl2sql.test | Rules applied: ['NullComparisonRule', 'AliasRule', 'OrderByNullHandlingRule', 'DateCastingRule', 'StringNormalizationRule', 'TenantFilterRule', 'DistinctRule', 'PaginationRule', 'VendorRewriteRule']
+21:28:32 | ERROR   | nl2sql.test | VIOLATION: ERROR (SchemaValidator) [a.email]: Column 'email' does not exist on table 'accounts'. -- FIX: Replace 'email' with one of the actual columns on 'accounts': ['account_id', 'balance', 'customer_id', 'notes', 'tenant_id'].
+21:28:32 | INFO    | nl2sql.test | STAGE 2 VERDICT: FAIL (is_valid=False)
+21:28:32 | INFO    | nl2sql.test | LLM CORRECTION FEEDBACK:
+The following SQL query failed compliance validation:
+SELECT DISTINCT
+  a.email
+FROM accounts a
+WHERE
+  a.balance > 100
+FETCH FIRST 100 ROWS ONLY
+
+BLOCKING ISSUES (1) -- the query cannot run until these are fixed:
+1. [SchemaValidator] Column 'email' does not exist on table 'accounts'.
+   Location: a.email
+   How to fix: Replace 'email' with one of the actual columns on 'accounts': ['account_id', 'balance', 'customer_id', 'notes', 'tenant_id'].
+
+Please regenerate the SQL query, resolving every BLOCKING ISSUE above.
+21:28:32 | INFO    | nl2sql.test | EXPECTATION CHECK (is_valid): expected_valid=False actual_valid=False -> OK
+21:28:32 | INFO    | nl2sql.test | ====================================================================================================
+21:28:32 | INFO    | nl2sql.test | CASE 29_case_insensitive_table_name_reference: Table and alias are referenced with different casing than the schema's stored lowercase name ('Customers C' vs 'customers'). SQL identifiers are ordinarily case-insensitive, so SchemaValidator should resolve this correctly instead of flagging 'Customers' as an unknown table.
+21:28:32 | INFO    | nl2sql.test | ----------------------------------------------------------------------------------------------------
+21:28:32 | INFO    | nl2sql.test | ORIGINAL SQL:
+SELECT C.name FROM Customers C WHERE C.id = 1
+21:28:32 | INFO    | nl2sql.test | REWRITTEN SQL:
+SELECT DISTINCT
+  C.name
+FROM Customers C
+WHERE
+  C.id = 1
+FETCH FIRST 100 ROWS ONLY
+21:28:32 | INFO    | nl2sql.test | Rules applied: ['NullComparisonRule', 'AliasRule', 'OrderByNullHandlingRule', 'DateCastingRule', 'StringNormalizationRule', 'TenantFilterRule', 'DistinctRule', 'PaginationRule', 'VendorRewriteRule']
+21:28:32 | INFO    | nl2sql.test | VIOLATIONS: none
+21:28:32 | INFO    | nl2sql.test | STAGE 2 VERDICT: PASS (is_valid=True)
+21:28:32 | INFO    | nl2sql.test | EXPECTATION CHECK (is_valid): expected_valid=True actual_valid=True -> OK
+21:28:32 | INFO    | nl2sql.test | ====================================================================================================
+21:28:32 | INFO    | nl2sql.test | CASE 30_clob_column_used_in_where_equality: Mirrors case 05 (CLOB must not get DISTINCT) but for the WHERE clause: Oracle does not support a direct '=' comparison on a CLOB column. The framework should either rewrite this into a CLOB-safe comparison or flag it as an ERROR -- at minimum it must not blindly route a CLOB through the UPPER/TRIM string-normalization path, which is also invalid on CLOB in Oracle.
+21:28:32 | INFO    | nl2sql.test | ----------------------------------------------------------------------------------------------------
+21:28:32 | INFO    | nl2sql.test | ORIGINAL SQL:
+SELECT a.account_id FROM accounts a WHERE a.notes = 'follow up'
+21:28:32 | INFO    | nl2sql.test | REWRITTEN SQL:
+SELECT DISTINCT
+  a.account_id
+FROM accounts a
+WHERE
+  a.notes = 'follow up'
+FETCH FIRST 100 ROWS ONLY
+21:28:32 | INFO    | nl2sql.test | Rules applied: ['NullComparisonRule', 'AliasRule', 'OrderByNullHandlingRule', 'DateCastingRule', 'StringNormalizationRule', 'TenantFilterRule', 'DistinctRule', 'PaginationRule', 'VendorRewriteRule']
+21:28:32 | INFO    | nl2sql.test | VIOLATIONS: none
+21:28:32 | INFO    | nl2sql.test | STAGE 2 VERDICT: PASS (is_valid=True)
+21:28:32 | INFO    | nl2sql.test | EXPECTATION CHECK (must NOT contain 'UPPER(TRIM(a.notes))'): -> OK
+21:28:32 | INFO    | nl2sql.test | ====================================================================================================
+21:28:32 | INFO    | nl2sql.test | SUMMARY
+21:28:32 | INFO    | nl2sql.test | ----------------------------------------------------------------------------------------------------
+21:28:32 | INFO    | nl2sql.test | 01_missing_all_standards                      OK
+21:28:32 | INFO    | nl2sql.test | 02_null_equality_mistake                      OK
+21:28:32 | INFO    | nl2sql.test | 03_date_as_string_literal                     OK
+21:28:32 | INFO    | nl2sql.test | 04_already_compliant                          OK
+21:28:32 | INFO    | nl2sql.test | 05_clob_column_must_not_get_distinct          OK
+21:28:32 | INFO    | nl2sql.test | 06_implicit_cartesian_join                    OK
+21:28:32 | INFO    | nl2sql.test | 07_proper_explicit_join                       OK
+21:28:32 | INFO    | nl2sql.test | 08_select_star_unknown_table                  OK
+21:28:32 | INFO    | nl2sql.test | 09_bad_aggregate_usage                        OK
+21:28:32 | INFO    | nl2sql.test | 10_correct_aggregate_usage                    OK
+21:28:32 | INFO    | nl2sql.test | 11_existing_pagination_untouched              OK
+21:28:32 | INFO    | nl2sql.test | 12_dml_must_be_rejected                       OK
+21:28:32 | INFO    | nl2sql.test | 13_order_by_missing_null_guard                OK
+21:28:32 | INFO    | nl2sql.test | 14_order_by_already_guarded                   OK
+21:28:32 | INFO    | nl2sql.test | 15_cross_tenant_join_leak_fixed               MISMATCH (see log above)
+21:28:32 | INFO    | nl2sql.test | 16_window_function_not_a_false_positive       OK
+21:28:32 | INFO    | nl2sql.test | 17_date_column_vs_integer_literal_not_cast    OK
+21:28:32 | INFO    | nl2sql.test | 18_cte_reference_recognized                   OK
+21:28:32 | INFO    | nl2sql.test | 19_varchar_date_lookalike_not_cast_to_date    OK
+21:28:32 | INFO    | nl2sql.test | 20_llm_invalid_cast_on_varchar_must_be_stripped_or_flagged MISMATCH (see log above)
+21:28:32 | INFO    | nl2sql.test | 21_ordinary_varchar_equality_normalizes_like_any_other_text OK
+21:28:32 | INFO    | nl2sql.test | 22_varchar_like_wildcard_idempotent           OK
+21:28:32 | INFO    | nl2sql.test | 23_numeric_column_compared_to_quoted_string   OK
+21:28:32 | INFO    | nl2sql.test | 24_decimal_column_compared_to_date_shaped_string OK
+21:28:32 | INFO    | nl2sql.test | 25_ambiguous_unqualified_column_across_join   OK
+21:28:32 | INFO    | nl2sql.test | 26_unknown_column_typo_on_known_table         OK
+21:28:32 | INFO    | nl2sql.test | 27_duplicate_alias_across_different_tables    OK
+21:28:32 | INFO    | nl2sql.test | 28_column_exists_on_different_table_in_same_query OK
+21:28:32 | INFO    | nl2sql.test | 29_case_insensitive_table_name_reference      OK
+21:28:32 | INFO    | nl2sql.test | 30_clob_column_used_in_where_equality         OK
+21:28:32 | INFO    | nl2sql.test | ----------------------------------------------------------------------------------------------------
+21:28:32 | INFO    | nl2sql.test | 28/30 test cases matched expectations

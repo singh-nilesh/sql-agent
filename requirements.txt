@@ -1,0 +1,11 @@
+langchain-google-genai
+faiss-cpu
+numpy
+dotenv
+fastapi
+uvicorn
+tinydb
+pydantic
+
+flask
+werkzeug
